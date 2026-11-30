@@ -48,32 +48,60 @@ const slots = {
   inject(slot, fn) { injectedComponents.push({ slot, fn }); },
   register(spec, component) { return component; }, // real host returns the registered component
 };
-// The style effect is the only one that runs: it is pure DOM construction and
-// the one place the whole stylesheet can be silently lost. Running the other
-// three would register real listeners against a half-mocked window for no gain.
+// The style effect is the only one that runs at load: it is pure DOM construction
+// and the one place the whole stylesheet can be silently lost. The others are
+// recorded so a behavioural test can run exactly one of them on demand (see the
+// selection-chip block at the bottom) instead of against a half-mocked window.
 const injectedStyles = [];
+const effects = [];
 const ctx = {
   get(name) { if (name === 'slots') return slots; return undefined; },
   effect(fn, label) {
+    effects.push({ fn, label: String(label) });
     if (typeof label === 'string' && label.endsWith(': styles')) fn();
   },
 };
 try { Object.defineProperty(globalThis, 'navigator', { value: { language: 'zh-CN' }, configurable: true }); }
 catch (e) { /* already settable */ }
+// Listeners and appended nodes are recorded so the selection-chip test can drive
+// the real effect: it reads document/window listeners and measures what it built.
+const pendingListeners = new Map();
+const appendedNodes = [];
+const addListener = (type, fn) => {
+  const list = pendingListeners.get(type) || [];
+  list.push(fn);
+  pendingListeners.set(type, list);
+};
 globalThis.window = {
-  addEventListener() {}, removeEventListener() {},
+  addEventListener: addListener, removeEventListener() {},
+  innerWidth: 1200, innerHeight: 800,
   AudioContext: function(){}, webkitAudioContext: function(){},
   confirm: () => true,
 };
 globalThis.document = {
+  documentElement: { clientWidth: 1200, clientHeight: 800 },
   createElement: tag => {
-    const el = { tagName: String(tag).toUpperCase(), dataset: {}, style: {}, setAttribute(){}, appendChild(){}, removeChild(){}, pause(){}, removeAttribute(){}, play: () => Promise.resolve(), addEventListener(){}, removeEventListener(){} };
+    const el = {
+      tagName: String(tag).toUpperCase(), dataset: {}, style: {}, className: '', textContent: '',
+      setAttribute(){}, appendChild(){}, removeChild(){}, pause(){}, removeAttribute(){},
+      play: () => Promise.resolve(), addEventListener(){}, removeEventListener(){},
+      // Only the floating chip is measured in these tests; a bare div stands in
+      // for its rendered box so placement maths stay readable.
+      getBoundingClientRect() {
+        return this.__box || {
+          left: 0, top: 0, width: this.tagName === 'DIV' ? 94 : 0, height: this.tagName === 'DIV' ? 26 : 0,
+          right: this.tagName === 'DIV' ? 94 : 0, bottom: this.tagName === 'DIV' ? 26 : 0,
+        };
+      },
+    };
     // insertCss builds a <style> then assigns textContent; capture the element
     // so the test can read back the sheet that would reach the document.
     if (el.tagName === 'STYLE') injectedStyles.push(el);
     return el;
   },
-  body: { appendChild() {}, removeChild() {} },
+  addEventListener: addListener, removeEventListener() {},
+  querySelectorAll() { return []; },
+  body: { appendChild(node) { appendedNodes.push(node); }, removeChild() {} },
   head: { appendChild() {}, removeChild() {} },
 };
 globalThis.Audio = function(){ this.play = () => Promise.resolve(); this.pause=()=>{}; this.setAttribute=()=>{}; this.removeAttribute=()=>{}; };
@@ -1260,6 +1288,72 @@ if (!failed) {
   check('picker copies the current path, sticky nav is opaque, preview moved to the bar, logo icon registered',
     copyOk && stickyOk && previewOk && iconOk,
     `copy=${copyOk} sticky=${stickyOk} preview=${previewOk} icon=${iconOk}`);
+}
+
+// ---- read-selection chip never covers the host's selection toolbar ---------
+// The chip used to be centred above the selection at rect.top - 36 — exactly
+// where DSH draws its own toolbar (copy / quote), so the two painted over each
+// other. It now sits to the right of that toolbar, and falls back to the right
+// of the selection while no toolbar is mounted.
+{
+  const effect = effects.find(e => e.label === 'dsh-plugin-tts: selection read');
+  check('selection-read effect is registered', !!effect, `labels=${effects.map(e => e.label).join(' | ')}`);
+  let dispose;
+  try { dispose = effect.fn(); } catch (e) { check('selection-read effect installs listeners', false, String(e && e.message || e)); }
+
+  const mouseUp = pendingListeners.get('mouseup') || [];
+  check('selection-read effect listens for mouseup', mouseUp.length === 1, `handlers=${mouseUp.length}`);
+
+  const rect = { left: 300, top: 130, width: 200, height: 20, right: 500, bottom: 150 };
+  const selection = {
+    toString: () => 'some selected text',
+    anchorNode: { nodeType: 3, parentElement: { tagName: 'P' } },
+    rangeCount: 1,
+    getRangeAt: () => ({ getBoundingClientRect: () => rect }),
+  };
+  globalThis.window.getSelection = () => selection;
+  // DSH keeps the toolbar mounted but hidden between gestures, so an inactive
+  // surface must never be treated as an anchor.
+  let bars = [];
+  globalThis.document.querySelectorAll = () => bars;
+  // Run both placement passes synchronously: the shipping code re-places on the
+  // next frames because the host toolbar renders after the gesture returns.
+  globalThis.window.requestAnimationFrame = cb => { cb(); return 1; };
+
+  const fire = () => { for (const fn of mouseUp) fn(); };
+  const chip = () => appendedNodes.find(n => n.className === 'dsh-tts-sel-wrap');
+  const px = value => Number.parseFloat(String(value || '0'));
+
+  const barBox = { left: 700, top: 100, width: 120, height: 30, right: 820, bottom: 130 };
+  const bar = { style: { visibility: 'visible' }, getBoundingClientRect: () => barBox };
+  bars = [bar];
+  fire();
+  const wrapEl = chip();
+  check('read-selection chip is built for a selection', !!wrapEl);
+  // left is the chip centre: the stylesheet translates the wrapper by -50%.
+  check('chip sits to the right of the host selection toolbar',
+    px(wrapEl.style.left) - 47 >= 820 + 10 - 0.5, `chipLeft=${px(wrapEl.style.left) - 47} toolbarRight=820`);
+  check('chip is vertically centred on the toolbar',
+    Math.abs(px(wrapEl.style.top) - (100 + (30 - 26) / 2)) <= 0.5, `top=${wrapEl.style.top}`);
+
+  bars = [];
+  fire();
+  check('chip falls back to the right of the selection without a toolbar',
+    Math.abs(px(wrapEl.style.left) - (500 + 10 + 47)) <= 0.5 && Math.abs(px(wrapEl.style.top) - (130 - 36)) <= 0.5,
+    `left=${wrapEl.style.left} top=${wrapEl.style.top}`);
+
+  // A selection ending at the right edge must not push the chip off screen.
+  Object.assign(rect, { left: 1000, top: 130, width: 180, height: 20, right: 1180, bottom: 150 });
+  fire();
+  check('chip stays inside the viewport at the right edge',
+    px(wrapEl.style.left) + 47 <= 1200 - 8 + 0.5, `right=${px(wrapEl.style.left) + 47}`);
+
+  bars = [{ style: { visibility: 'hidden' }, getBoundingClientRect: () => barBox }];
+  Object.assign(rect, { left: 300, top: 130, width: 200, height: 20, right: 500, bottom: 150 });
+  fire();
+  check('a hidden toolbar is ignored', Math.abs(px(wrapEl.style.left) - (500 + 10 + 47)) <= 0.5, `left=${wrapEl.style.left}`);
+
+  if (typeof dispose === 'function') { try { dispose(); } catch (e) {} }
 }
 
 const failedCount = results.filter(r => !r.ok).length;
