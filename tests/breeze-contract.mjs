@@ -88,8 +88,10 @@ function check(name, ok, detail) {
 {
   check('client provider select offers breeze-tts2',
     /\["breeze-tts2",\s*t\("provider\.breeze"\)/.test(clientSrc));
-  check('client sends shared.breeze as custom',
-    /useProvider === "breeze-tts2"[\s\S]{0,220}payload\.custom = Object\.assign\(\{\}, shared\.breeze/.test(clientSrc));
+  // Effective config = shared.breeze overlaid by a session profile.
+  check('client sends the effective breeze config as custom',
+    /useProvider === "breeze-tts2"[\s\S]{0,220}payload\.custom = Object\.assign\(\{\}, eff/.test(clientSrc) &&
+    /if \(provider === "breeze-tts2"\) return shared\.breeze;/.test(clientSrc));
   check('client renders the breeze settings section',
     /const breezeSection = react\.createElement/.test(clientSrc) &&
     /provider === "breeze-tts2" \? breezeSection : null/.test(clientSrc));

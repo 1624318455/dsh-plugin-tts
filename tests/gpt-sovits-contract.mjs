@@ -370,8 +370,11 @@ check('no API key state or field remains in the gsv panel',
 check('gsv panel exposes the voice library instead of a raw path field',
   /t\("gsv\.voice\.label"\)/.test(clientSrc) && /t\("gsv\.field\.promptText"\)/.test(clientSrc) &&
   /GSV_SPLIT_METHODS/.test(clientSrc) && !/t\("gsv\.field\.refAudio"\)/.test(clientSrc));
+// The native config is now the effective config: shared.gsv plus any field
+// overridden by a session profile. profileSource() still roots it in shared.gsv.
 check('speak sends the native config as custom',
-  /useProvider === "gpt-sovits"[\s\S]{0,300}payload\.custom = Object\.assign\(\{\}, shared\.gsv\)/.test(clientSrc));
+  /useProvider === "gpt-sovits"[\s\S]{0,300}payload\.custom = Object\.assign\(\{\}, eff\)/.test(clientSrc) &&
+  /if \(provider === "gpt-sovits"\) return shared\.gsv;/.test(clientSrc));
 check('host error codes are the gsv family',
   /host\.gsvUnreachable/.test(clientSrc) && !/host\.openai/.test(clientSrc));
 

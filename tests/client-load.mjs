@@ -343,6 +343,80 @@ if (!failed) {
   }
 }
 
+// #12+ engine-agnostic per-session voice profiles: legacy migration, engine
+// switching, explicit-fallback bypass, and global fallback when unbound.
+{
+  const api = globalThis.window.__dshTtsProfiles;
+  if (api && typeof api.set === 'function') {
+    // v0.12.0 shape ({ rvc }) must migrate to { provider: 'rvc', config }.
+    api.set([{ id: 'old', name: 'legacy', sessionId: 's-legacy', rvc: { f0UpKey: -7 } }]);
+    const legacy = api.active('s-legacy');
+    check('legacy rvc-only profile migrates to provider+config',
+      !!legacy && legacy.provider === 'rvc', JSON.stringify(legacy));
+
+    // A profile may bind any engine, not just RVC.
+    api.set([
+      { id: 'g', name: 'gsv', sessionId: 's-g', provider: 'gpt-sovits', config: { refAudio: '/r.wav', speed: 1.2 } },
+      { id: 'e', name: 'edge', sessionId: 's-e', provider: 'edge-tts', config: { voice: 'zh-CN-YunxiNeural' } },
+    ]);
+    const gp = api.active('s-g');
+    const ep = api.active('s-e');
+    const absent = api.active('s-none');
+    check('profiles bind any engine and fall back to global when unbound',
+      !!gp && gp.provider === 'gpt-sovits' &&
+      !!ep && ep.provider === 'edge-tts' && absent === null,
+      `g=${gp && gp.provider} e=${ep && ep.provider} absent=${absent}`);
+
+    const listed = JSON.stringify(api.list());
+    check('engine-agnostic profile list still hides session ids',
+      listed.includes('s-g') === false && listed.includes('s-e') === false, listed);
+
+    // Read-time merge: session profile overlays the effective engine config,
+    // while an explicit provider override (RVC->Edge fallback) bypasses it.
+    const profileMergeOk =
+      clientSrc.includes('effectiveEngineConfig(useProvider, sid)') &&
+      /function effectiveEngineConfig\(provider, sessionId\)/.test(clientSrc) &&
+      /if \(!p \|\| p\.provider !== provider \|\| !p\.config\) return base/.test(clientSrc);
+    const explicitBypassOk =
+      /const useProvider = explicit/.test(clientSrc) &&
+      /payload\.custom = Object\.assign\(\{\}, eff\)/.test(clientSrc);
+    const engineBranchesOk =
+      /payload\.custom = Object\.assign\(\{\}, eff, \{[\s\S]*?voice: eff\.voice \|\| voice/.test(clientSrc) &&
+      clientSrc.includes('payload.voice = eff.voice || voice');
+    check('engine-agnostic runtime override merges profile and bypasses on explicit fallback',
+      profileMergeOk && explicitBypassOk && engineBranchesOk,
+      `merge=${profileMergeOk} bypass=${explicitBypassOk} branches=${engineBranchesOk}`);
+
+    // The profile manager lives outside the RVC section so every engine can see it.
+    const panelOk = clientSrc.includes('profileSection,') &&
+      clientSrc.includes('id: "dsh-tts-sec-profiles"') &&
+      clientSrc.includes('t("rvc.profiles.sync")');
+    check('voice-profile panel is engine-agnostic with a global-sync action', panelOk, '');
+
+    // "Apply" must write the snapshot back into real global state. Edge and
+    // Cloud hold the voice as a scalar (shared.voice / shared.cloud.voice), so
+    // a generic object copy would silently do nothing for those two engines.
+    const applyOk =
+      /function applyProfileConfig\(provider, config\)/.test(clientSrc) &&
+      /provider === "edge-tts"[\s\S]*?shared\.voice = config\.voice/.test(clientSrc) &&
+      /const src = profileSource\(provider\);[\s\S]*?for \(const k in defs\) if \(k in config\) src\[k\] = config\[k\]/.test(clientSrc) &&
+      clientSrc.includes('applyProfileConfig(target, p.config)') &&
+      clientSrc.includes('t("rvc.profiles.apply")');
+    check('apply profile writes Edge/Cloud scalar voices back to global settings', applyOk, '');
+
+    api.save();
+    let storedProfiles = null;
+    try { storedProfiles = JSON.parse(localStorage.getItem('dsh-tts-settings') || 'null'); } catch (e) {}
+    const saved = storedProfiles && storedProfiles.voiceProfiles;
+    check('engine + config snapshot persist to settings storage',
+      Array.isArray(saved) && saved.length === 2 &&
+      saved[0].provider === 'gpt-sovits' && !!saved[0].config &&
+      saved[1].provider === 'edge-tts' && saved[1].config.voice === 'zh-CN-YunxiNeural',
+      JSON.stringify(saved));
+    api.set([]);
+  }
+}
+
 // #12: per-session RVC voice profiles resolve by opaque session id and fall
 // back to the default when a session has no bound profile.
 {
@@ -732,8 +806,10 @@ if (!failed) {
 // "read raw Markdown symbols" switch is on, in BOTH the speak payload and
 // the settings switch (disabled + takeover hint).
 {
+  // The effective engine config (`eff`) starts as a copy of shared.index and
+  // is overlaid by the session profile, then yields to the global raw switch.
   const payloadOk =
-    /cleanText:\s*!!shared\.index\.cleanText && !shared\.rawMarkdown/.test(clientSrc);
+    /cleanText:\s*!!eff\.cleanText && !shared\.rawMarkdown/.test(clientSrc);
   const switchOk =
     /checked:\s*!!shared\.index\.cleanText && !shared\.rawMarkdown/.test(clientSrc) &&
     /disabled:\s*!!shared\.rawMarkdown/.test(clientSrc) &&
