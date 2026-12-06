@@ -504,13 +504,14 @@ if (!failed) {
     const pausedOk = /shared\.paused \? t\("overlay\.paused"\) : t\("overlay\.reading"\)(?!\) \+)/.test(src);
     check('bar compact: paused/reading text only, no counter', noCounter && pausedOk,
       `noCounter=${noCounter} pausedOk=${pausedOk}`);
-    // 7) v2 block highlight restored as the visual anchor for follow: soft
-    // background, never the old box-shadow style.
-    const hlCss = /\.dsh-tts-sentence-active\{[^}]*background/.test(src);
-    const noShadowCss = !/\.dsh-tts-sentence-active\{[^}]*box-shadow/.test(src);
+    // 7) The sounding sentence is highlighted on the text range
+    // (::highlight); the block itself stays unpainted so headings no longer
+    // render as giant grey bars.
+    const noBlockFill = /\.dsh-tts-sentence-active\{background:transparent/.test(src);
+    const rangeCss = /::highlight\(dsh-tts-speak-hl\)/.test(src);
     const addActive = /classList\.add\("dsh-tts-sentence-active"\)/.test(src);
-    check('block highlight restored (soft bg, no shadow)', hlCss && noShadowCss && addActive,
-      `css=${hlCss} noShadow=${noShadowCss} add=${addActive}`);
+    check('sentence highlight painted on the range, no block fill', noBlockFill && rangeCss && addActive,
+      `fill=${noBlockFill} range=${rangeCss} add=${addActive}`);
     // 8) playback mutual exclusion: playSeq generation guards all audio
     // callbacks; stop hard-aborts decode via load(); chunk queue is indexed
     // (no push-on-resolve reorder).
@@ -1145,16 +1146,14 @@ if (!failed) {
   const spansOk = /const ttsChunkText = \(idx, total\) =>/.test(clientSrc)
     && /const sp = shared\.chunkSpans;/.test(clientSrc)
     && /const ttsChunkItems = \(\) =>/.test(clientSrc);
-  // Visible feedback: a dedicated class (distinct from the subtle follow
-  // highlight) plus a document-wide fallback and shorter needles for rendered
-  // markdown that differs from the spoken plain text.
-  const visibleOk = /\.dsh-tts-located\{background:rgba\(77,107,254,\.16\) !important/.test(clientSrc)
-    && /add\("dsh-tts-located"\)/.test(clientSrc)
-    && /querySelectorAll\("p,li,blockquote,pre,td,div,section"\)/.test(clientSrc)
-    && /for \(const n of \[20, 12, 8\]\)/.test(clientSrc)
-    && /let bestLen = Infinity;/.test(clientSrc)
-    && /dsh-tts-\(located\|sentence-active\|sentence-prev\)/.test(clientSrc)
-    && /if \(el\.querySelector && el\.querySelector\("\.dsh-tts-reading-overlay, \.dsh-tts-toast"\)\) return false;/.test(clientSrc);
+  // Visible feedback: heading outline (indented by level) + a range
+  // highlight on click; playback is never touched.
+  const visibleOk = /const ttsOutlineItems = \(\) =>/.test(clientSrc)
+    && /querySelectorAll\("h1,h2,h3,h4,h5,h6,p"\)/.test(clientSrc)
+    && /const ttsOutlineCurrent = items =>/.test(clientSrc)
+    && /_ttsSetHighlight\("dsh-tts-locate-hl", r\)/.test(clientSrc)
+    && /const ttsLocateOutline = item =>/.test(clientSrc)
+    && /data-level/.test(clientSrc);
   const uiOk = clientSrc.includes('className: "dsh-tts-reading-chunks"')
     && clientSrc.includes('className: "dsh-tts-chunk-toggle"')
     && clientSrc.includes('t("overlay.chunks")')
