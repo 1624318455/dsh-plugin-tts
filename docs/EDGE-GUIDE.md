@@ -95,6 +95,23 @@ Edge TTS 是微软提供的免费在线合成端点：把要朗读的文本发�
 
 > 合成音频为 `audio-24khz-48kbitrate-mono-mp3`；同一文本 + 同一音色在同一会话内会复用缓存，不重复合成。
 
+<a name="可用音色"></a>
+### 可用音色（实测）
+
+22 个音色实测可用，默认晓萱 `zh-CN-XiaoxuanNeural`。
+
+| 地区 | 音色 |
+|---|---|
+| 简体中文 | Xiaoxuan 晓萱 · Xiaoyi 晓伊 · Yunxi 云希 · Yunyang 云扬 · Xiaoxiao 晓晓 · Yunjian 云健 · Yunxia 云夏 · liaoning-Xiaobei 晓北 · shaanxi-Xiaoni 晓妮 |
+| 台湾 | HsiaoChen 曉臻 · HsiaoYu 曉雨 · YunJhe 雲哲 |
+| 香港 | HiuGaai 曉佳 · HiuMaan 曉曼 · WanLung 雲龍 |
+| 英文 | Aria · Jenny · Guy · Sonia (UK) |
+| 其他 | Nanami 七海 (ja-JP) · SunHi (ko-KR) · Denise (fr-FR) |
+
+Cloud TTS 另有 8 个 cmn-CN 音色（默认 `cmn-CN-Wavenet-A`），也可手输任意 voice id。
+
+> 旧音色（Xiaohan / Xiaomeng / Xiaorui / Xiaoshuang）已被 Edge 端点移除（`1007 Unsupported voice`），不再列出。若某个音色因同样原因消失，插件会从下拉里剔除并自动回落到默认音色。
+
 ---
 
 <a name="edge-tts-疑难排查"></a>

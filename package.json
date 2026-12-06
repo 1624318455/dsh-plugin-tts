@@ -34,6 +34,7 @@
     "rvc-server.py",
     "cordis.patch.yml",
     "docs/USER-GUIDE.md",
+    "docs/FAQ.md",
     "docs/RVC-GUIDE.md",
     "docs/EDGE-GUIDE.md",
     "docs/CLOUD-GUIDE.md",

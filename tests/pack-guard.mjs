@@ -68,6 +68,7 @@ for (const f of required) check(`必须包含 ${f}`, has(f));
 // 以后往 docs/ 新增内部文档时默认被拦，不会又悄悄漏出去。
 const requiredDocs = [
   'USER-GUIDE.md',
+  'FAQ.md',
   'RVC-GUIDE.md',
   'EDGE-GUIDE.md',
   'CLOUD-GUIDE.md',
