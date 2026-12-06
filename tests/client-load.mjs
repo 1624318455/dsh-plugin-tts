@@ -404,6 +404,18 @@ if (!failed) {
       clientSrc.includes('t("rvc.profiles.apply")');
     check('apply profile writes Edge/Cloud scalar voices back to global settings', applyOk, '');
 
+    // Download gate/file extension and the one-click Edge fallback must use the
+    // session's effective engine, not the global provider picker.
+    const effDecls = (clientSrc.match(/const effProvider = prof && PROFILE_PROVIDERS\.indexOf\(prof\.provider\)/g) || []).length;
+    const downloadToastOk =
+      /async function downloadText\(rawText, onError, sessionId\)/.test(clientSrc) &&
+      effDecls >= 2 &&
+      clientSrc.includes('downloadText(target, onDlError, sessionId)') &&
+      /rpcSpeak\(plain, shared\.voice, null, \{ sessionId: sid \}\)/.test(clientSrc) &&
+      /a\.download = effProvider/.test(clientSrc) &&
+      /\["rvc", "index-tts2", "cosyvoice", "breeze-tts2", "google-cloud-tts", "gpt-sovits"\]\.indexOf\(effProvider\)/.test(clientSrc);
+    check('download gate and Edge fallback toast use the effective session provider', downloadToastOk, `effDecls=${effDecls}`);
+
     api.save();
     let storedProfiles = null;
     try { storedProfiles = JSON.parse(localStorage.getItem('dsh-tts-settings') || 'null'); } catch (e) {}
