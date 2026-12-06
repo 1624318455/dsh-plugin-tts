@@ -15,7 +15,7 @@
     "voice-clone",
     "google-cloud-tts"
   ],
-  "version": "0.12.1",
+  "version": "0.12.2",
   "type": "module",
   "engines": {
     "node": ">=22"
