@@ -30,11 +30,6 @@
     <img src="https://raw.githubusercontent.com/1624318455/dsh-plugin-tts/main/assets/social-preview.png"
          alt="dsh-plugin-tts — the voice settings panel inside DSH (Settings → dsh-plugin-tts)" width="800" />
   </a>
-  <br /><br />
-  <a href="https://raw.githubusercontent.com/1624318455/dsh-plugin-tts/main/assets/preview-reading.png">
-    <img src="https://raw.githubusercontent.com/1624318455/dsh-plugin-tts/main/assets/preview-reading.png"
-         alt="dsh-plugin-tts — reading a long reply aloud in DSH with the per-message controls" width="800" />
-  </a>
   <br />
 </p>
 

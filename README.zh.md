@@ -30,11 +30,6 @@
     <img src="https://raw.githubusercontent.com/1624318455/dsh-plugin-tts/main/assets/social-preview.png"
          alt="dsh-plugin-tts —— DSH 里的语音设置面板（设置 → dsh-plugin-tts）" width="800" />
   </a>
-  <br /><br />
-  <a href="https://raw.githubusercontent.com/1624318455/dsh-plugin-tts/main/assets/preview-reading.png">
-    <img src="https://raw.githubusercontent.com/1624318455/dsh-plugin-tts/main/assets/preview-reading.png"
-         alt="dsh-plugin-tts —— 在 DSH 中朗读一条长回复，以及消息下方的朗读控件" width="800" />
-  </a>
   <br />
 </p>
 
