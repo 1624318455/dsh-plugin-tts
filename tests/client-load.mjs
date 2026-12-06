@@ -48,32 +48,60 @@ const slots = {
   inject(slot, fn) { injectedComponents.push({ slot, fn }); },
   register(spec, component) { return component; }, // real host returns the registered component
 };
-// The style effect is the only one that runs: it is pure DOM construction and
-// the one place the whole stylesheet can be silently lost. Running the other
-// three would register real listeners against a half-mocked window for no gain.
+// The style effect is the only one that runs at load: it is pure DOM
+// construction and the one place the whole stylesheet can be silently lost.
+// The others are recorded so a behavioural test can drive exactly one of them
+// on demand (selection chip placement) against a deliberately small mock.
 const injectedStyles = [];
+const effects = [];
 const ctx = {
   get(name) { if (name === 'slots') return slots; return undefined; },
   effect(fn, label) {
+    effects.push({ fn, label: String(label) });
     if (typeof label === 'string' && label.endsWith(': styles')) fn();
   },
 };
 try { Object.defineProperty(globalThis, 'navigator', { value: { language: 'zh-CN' }, configurable: true }); }
 catch (e) { /* already settable */ }
+const pendingListeners = new Map();
+const appendedNodes = [];
+const addListener = (type, fn) => {
+  const list = pendingListeners.get(type) || [];
+  list.push(fn);
+  pendingListeners.set(type, list);
+};
 globalThis.window = {
-  addEventListener() {}, removeEventListener() {},
+  addEventListener: addListener, removeEventListener() {},
+  innerWidth: 1200, innerHeight: 800,
   AudioContext: function(){}, webkitAudioContext: function(){},
   confirm: () => true,
 };
+let mockBars = [];
 globalThis.document = {
+  documentElement: { clientWidth: 1200, clientHeight: 800 },
   createElement: tag => {
-    const el = { tagName: String(tag).toUpperCase(), dataset: {}, style: {}, setAttribute(){}, appendChild(){}, removeChild(){}, pause(){}, removeAttribute(){}, play: () => Promise.resolve(), addEventListener(){}, removeEventListener(){} };
+    const el = {
+      tagName: String(tag).toUpperCase(), dataset: {}, style: {}, className: '', textContent: '',
+      setAttribute(){}, appendChild(){}, removeChild(){}, pause(){}, removeAttribute(){},
+      play: () => Promise.resolve(), addEventListener(){}, removeEventListener(){},
+      contains() { return false; },
+      getBoundingClientRect() {
+        return this.__box || {
+          left: 0, top: 0, width: this.tagName === 'DIV' ? 94 : 0,
+          height: this.tagName === 'DIV' ? 32 : 0,
+          right: this.tagName === 'DIV' ? 94 : 0,
+          bottom: this.tagName === 'DIV' ? 32 : 0,
+        };
+      },
+    };
     // insertCss builds a <style> then assigns textContent; capture the element
     // so the test can read back the sheet that would reach the document.
     if (el.tagName === 'STYLE') injectedStyles.push(el);
     return el;
   },
-  body: { appendChild() {}, removeChild() {} },
+  addEventListener: addListener, removeEventListener() {},
+  querySelectorAll() { return mockBars; },
+  body: { appendChild(node) { appendedNodes.push(node); }, removeChild() {} },
   head: { appendChild() {}, removeChild() {} },
 };
 globalThis.Audio = function(){ this.play = () => Promise.resolve(); this.pause=()=>{}; this.setAttribute=()=>{}; this.removeAttribute=()=>{}; };
@@ -295,11 +323,51 @@ if (!failed) {
       const rendered2 = overlayComps.map(({ fn }) => fn()({}));
       react.useState = orig2.useState; react.useEffect = orig2.useEffect; react.useRef = orig2.useRef; react.useMemo = orig2.useMemo;
       check('toast dismissed removes toast node', rendered2.filter(n => hasClass(n, 'dsh-tts-toast')).length === 0);
+      // #13: only the stale *synthesis* toast is cleared by a later success.
+      toastApi.showTagged('old failure', 'error', null, 'speak-error');
+      const tagged = toastApi.current();
+      toastApi.dismissTagged('other-tag');
+      check('unrelated tag keeps the synthesis failure toast', toastApi.current() === tagged && !!tagged, '');
+      toastApi.dismissTagged('speak-error');
+      check('a later successful read clears the stale synthesis toast', toastApi.current() === null, '');
+      toastApi.show('plain notice', 'warn');
+      const notice = toastApi.current();
+      toastApi.dismissTagged('speak-error');
+      check('untagged notices are never cleared as stale synthesis errors', toastApi.current() === notice && !!notice, '');
+      toastApi.dismiss();
     } catch (e) {
       check('toast renders + dismisses', false, String(e && e.stack || e).slice(0, 200));
     }
   } else {
     check('toast hook exposed (__dshTtsToast)', false, 'hook missing');
+  }
+}
+
+// #12: per-session RVC voice profiles resolve by opaque session id and fall
+// back to the default when a session has no bound profile.
+{
+  const api = globalThis.window.__dshTtsProfiles;
+  if (!api || typeof api.set !== 'function') {
+    check('per-session voice profile hook exposed', false, 'hook missing');
+  } else {
+    api.set([
+      { id: 'p1', name: 'A', sessionId: 's1', rvc: { f0UpKey: -4 } },
+      { id: 'p2', name: 'B', sessionId: 's2', rvc: { f0UpKey: -2 } },
+    ]);
+    const a = api.active('s1');
+    const b = api.active('s2');
+    const none = api.active('s3');
+    check('profiles resolve by session id with default fallback',
+      !!a && a.id === 'p1' && !!b && b.id === 'p2' && none === null,
+      `a=${a && a.id} b=${b && b.id} fallback=${none}`);
+    check('profile rows never expose the raw session id',
+      JSON.stringify(api.list()).includes('s1') === false, JSON.stringify(api.list()));
+    api.save();
+    let stored = null;
+    try { stored = JSON.parse(localStorage.getItem('dsh-tts-settings') || 'null'); } catch (e) {}
+    check('voice profiles persist to settings storage',
+      !!stored && Array.isArray(stored.voiceProfiles) && stored.voiceProfiles.length === 2, '');
+    api.set([]);
   }
 }
 
@@ -1259,6 +1327,85 @@ if (!failed) {
   check('picker copies the current path, sticky nav is opaque, preview moved to the bar, logo icon registered',
     copyOk && stickyOk && previewOk && iconOk,
     `copy=${copyOk} sticky=${stickyOk} preview=${previewOk} icon=${iconOk}`);
+}
+
+// ---- selection chip must never cover DSH's own copy/quote toolbar (#14) ----
+{
+  const effect = effects.find(e => e.label === 'dsh-plugin-tts: selection read');
+  check('selection-read effect registered', !!effect, `labels=${effects.map(e => e.label).join(' | ')}`);
+  let dispose;
+  try { dispose = effect && effect.fn(); } catch (e) { check('selection-read effect installs listeners', false, String(e && e.message || e)); }
+  const mouseUp = pendingListeners.get('mouseup') || [];
+  check('selection-read effect listens for mouseup', mouseUp.length === 1, `handlers=${mouseUp.length}`);
+
+  const rafQueue = [];
+  let rafId = 0;
+  globalThis.window.requestAnimationFrame = cb => { rafQueue.push(cb); return ++rafId; };
+  const flush = () => { const q = rafQueue.splice(0); for (const cb of q) cb(); };
+  const rect = { left: 300, top: 130, width: 200, height: 20, right: 500, bottom: 150 };
+  const selection = {
+    toString: () => 'some selected text',
+    anchorNode: { nodeType: 3, parentElement: { tagName: 'P' } },
+    rangeCount: 1,
+    getRangeAt: () => ({ getBoundingClientRect: () => rect }),
+  };
+  globalThis.window.getSelection = () => selection;
+  const fire = () => { for (const fn of mouseUp) fn({ target: null }); };
+  const chip = () => appendedNodes.find(n => n.className === 'dsh-tts-sel-wrap');
+  const px = v => Number.parseFloat(String(v || '0'));
+  const barBox = { left: 700, top: 100, width: 120, height: 30, right: 820, bottom: 130 };
+  const bar = { style: { visibility: 'visible' }, getBoundingClientRect: () => barBox };
+
+  // First gesture: the host toolbar mounts AFTER mouseup. The deferred pass
+  // must move the chip beside it instead of leaving it on top.
+  mockBars = [];
+  fire();
+  const wrapEl = chip();
+  check('selection chip is built for a selection', !!wrapEl);
+  mockBars = [bar];
+  flush(); flush();
+  check('chip sits to the right of the host toolbar',
+    px(wrapEl.style.left) - 47 >= barBox.right + 10 - 1, `chipLeft=${px(wrapEl.style.left) - 47} toolbarRight=${barBox.right}`);
+  check('chip is vertically centred on the toolbar',
+    Math.abs(px(wrapEl.style.top) - (barBox.top + (barBox.height - 32) / 2)) <= 1, `top=${wrapEl.style.top}`);
+
+  // No host toolbar: fall back to the right end of the selection.
+  flush();
+  mockBars = [];
+  fire(); flush(); flush();
+  check('chip falls back to the right of the selection without a toolbar',
+    Math.abs(px(wrapEl.style.left) - (500 + 10 + 47)) <= 1 &&
+    Math.abs(px(wrapEl.style.top) - (130 - 42)) <= 1, `left=${wrapEl.style.left} top=${wrapEl.style.top}`);
+
+  // Near the viewport top it still goes below the selection, not off-screen.
+  Object.assign(rect, { left: 300, top: 40, width: 200, height: 20, right: 500, bottom: 60 });
+  fire(); flush(); flush();
+  check('chip goes below a selection near the viewport top', Math.abs(px(wrapEl.style.top) - 70) <= 1, `top=${wrapEl.style.top}`);
+
+  // Selection ending at the right edge is clamped inside the viewport.
+  Object.assign(rect, { left: 1000, top: 130, width: 180, height: 20, right: 1180, bottom: 150 });
+  fire(); flush(); flush();
+  check('chip stays inside the viewport at the right edge', px(wrapEl.style.left) + 47 <= 1200 - 8 + 1, `right=${px(wrapEl.style.left) + 47}`);
+
+  // A toolbar near the right edge must get the chip BELOW it, not clamped back
+  // on top of it — this is the case a naive viewport clamp would break.
+  const rightBar = { left: 1030, top: 100, width: 120, height: 30, right: 1150, bottom: 130 };
+  mockBars = [{ style: { visibility: 'visible' }, getBoundingClientRect: () => rightBar }];
+  Object.assign(rect, { left: 900, top: 130, width: 200, height: 20, right: 1100, bottom: 150 });
+  fire(); flush(); flush();
+  const leftEdge = px(wrapEl.style.left) - 47;
+  const topEdge = px(wrapEl.style.top);
+  check('chip drops below a toolbar near the right edge instead of overlapping',
+    topEdge >= rightBar.bottom + 8 - 1 && !(leftEdge < rightBar.right && leftEdge + 94 > rightBar.left && topEdge < rightBar.bottom && topEdge + 32 > rightBar.top),
+    `chip=[${leftEdge},${topEdge}] bar=[${rightBar.left},${rightBar.top},${rightBar.right},${rightBar.bottom}]`);
+
+  // A hidden toolbar is not an anchor.
+  mockBars = [{ style: { visibility: 'hidden' }, getBoundingClientRect: () => barBox }];
+  Object.assign(rect, { left: 300, top: 130, width: 200, height: 20, right: 500, bottom: 150 });
+  fire(); flush(); flush();
+  check('a hidden host toolbar is ignored', Math.abs(px(wrapEl.style.left) - 557) <= 1, `left=${wrapEl.style.left}`);
+
+  if (typeof dispose === 'function') { try { dispose(); } catch (e) {} }
 }
 
 const failedCount = results.filter(r => !r.ok).length;
