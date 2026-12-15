@@ -1267,7 +1267,7 @@ if (!failed) {
     && /store\.setItem\(SETTINGS_KEY, JSON\.stringify\(data\)\);\s*lastSavedAt = Date\.now\(\);/.test(clientSrc);
   const uiOk = /const savedAtText = lastSavedAt/.test(clientSrc)
     && /className: "dsh-tts-saved"/.test(clientSrc)
-    && /previewBar,[\s\S]{0,900}saveIndicator,/.test(clientSrc);
+    && /searchBox,[\s\S]{0,200}sectionNav,[\s\S]{0,300}saveIndicator,/.test(clientSrc);
   const scopeOk = /let lastSavedScope = "";/.test(clientSrc)
     && /function saveSettings\(scope\)/.test(clientSrc)
     && /const saveScopeText = \(\) =>/.test(clientSrc)
@@ -1451,12 +1451,14 @@ if (!failed) {
   const stickyOk = /\.dsh-tts-sticky\{[^}]*background:var\(--dsw-alias-bg-layer-1/.test(clientSrc)
     && !/\.dsh-tts-sticky\{[^}]*backdrop-filter/.test(clientSrc);
   const previewOk = clientSrc.includes('"dsh-tts-preview-input dsh-tts-preview-bar-input"')
-    && !clientSrc.includes("dsh-tts-sec-preview")
-    && !clientSrc.includes('"preview.title"');
+    && clientSrc.includes('const previewSection = react.createElement(')
+    && clientSrc.includes('t("preview.title")')
+    && !clientSrc.includes('"dsh-tts-sec-preview"')
+    && !/\.dsh-tts-sticky\{[^}]*preview/i.test(clientSrc);
   const iconOk = clientSrc.includes('settings.section.icon')
     && clientSrc.includes("data:image/png;base64,")
     && /id: "tts",\s*order: 25/.test(clientSrc);
-  check('picker copies the current path, sticky nav is opaque, preview moved to the bar, logo icon registered',
+  check('picker copies the current path, sticky nav is opaque, preview lives in its own card, logo icon registered',
     copyOk && stickyOk && previewOk && iconOk,
     `copy=${copyOk} sticky=${stickyOk} preview=${previewOk} icon=${iconOk}`);
 }
