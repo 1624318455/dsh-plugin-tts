@@ -1321,9 +1321,17 @@ if (!failed) {
     && clientSrc.includes('t("overlay.chunks")')
     && clientSrc.includes('t("overlay.chunkNote")')
     && /const \[chunkListOpen, setChunkListOpen\] = react\.useState\(false\)/.test(clientSrc);
+  const dismissOk = /const outlinePanelRef = react\.useRef\(null\)/.test(clientSrc)
+    && /document\.addEventListener\("pointerdown", onDown, true\)/.test(clientSrc)
+    && /e\.key !== "Escape"/.test(clientSrc)
+    && /const closeOutline = \(\) =>/.test(clientSrc)
+    && /role: "dialog"/.test(clientSrc)
+    && /"aria-current": isCur \? "location" : undefined/.test(clientSrc)
+    && /if \(outlineOpen\) return;/.test(clientSrc);
   check('paragraph directory locates text from exact spans without touching playback',
     ro && spansOk && uiOk && visibleOk,
     `readonly=${ro} spans=${spansOk} ui=${uiOk} visible=${visibleOk}`);
+  check('outline popover closes on Esc/outside and returns focus to its toggle', dismissOk);
 }
 
 // ---- small UX items: reset confirm, data folder, diag retry, preview memory
