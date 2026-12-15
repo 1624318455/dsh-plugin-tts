@@ -629,8 +629,8 @@ if (!failed) {
       !/ttsLiveRatio/.test(src) && !/chunkStartedAt \|\| Date\.now\(\)\)\) \/ 1000/.test(src);
     const noPoll = !/setInterval\(keepVisible/.test(src) && !/setInterval\(ttsFollowTick/.test(src);
     const latchOk = /ttsFollow\.latched = false/.test(src) && /follow\.resume/.test(src) &&
-      !/ttsUserScrollAt\.t < 5000/.test(src);
-    check('scroll-follow v2 stepwise signal, no poll, latch-off resume', stepOk && noPoll && latchOk,
+      !/ttsUserScrollAt\.t < 5000/.test(src) && !/autoTimer/.test(src) && !/setTimeout\([\s\S]{0,120}ttsFollow\.latched = true/.test(src);
+    check('scroll-follow v2 stepwise signal, no poll, manual-only resume', stepOk && noPoll && latchOk,
       `step=${stepOk} noPoll=${noPoll} latch=${latchOk}`);
     // 5b) self-scroll fence via timestamp + scrollend (covers smooth-scroll
     // duration); takeover sources are wheel/touchmove/pointer-drag only, so
