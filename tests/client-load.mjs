@@ -608,6 +608,21 @@ if (!failed) {
         && /react\.createElement\(\s*TtsButton,\s*\{[\s\S]{0,200}?variant: "primary"/.test(clientSrc);
       check('plugin-owned buttons share TtsButton tones/sizes and legacy button classes are gone', btnOk,
         `base=${btnBase.slice(0, 48)}`);
+      // Plugin-owned cards/callouts reuse shell tokens instead of hand-picked
+      // borders/radii: top cards = settings card, light readouts = callouts.
+      const cardRule = (clientSrc.match(/"\.dsh-tts-card\{[^}]*\}/) || [''])[0];
+      const calloutRule = (clientSrc.match(/"\.dsh-tts-callout\{[^}]*\}/) || [''])[0];
+      const cardOk = cardRule.includes('var(--dsw-alias-settings-card-fill)') &&
+        cardRule.includes('var(--dsw-alias-settings-card-stroke)') && cardRule.includes('var(--dsw-radius-xl)') &&
+        calloutRule.includes('var(--dsw-alias-bg-module-platform)') && calloutRule.includes('var(--dsw-radius-lg)') &&
+        clientSrc.includes('"dsh-tts-card dsh-tts-profile-panel"') &&
+        clientSrc.includes('"dsh-tts-callout dsh-tts-prep-test"') &&
+        clientSrc.includes('"dsh-tts-callout dsh-tts-disc-card"') &&
+        !/\.dsh-tts-profile-panel\{[^}]*border/.test(clientSrc) &&
+        !/\.dsh-tts-profile-panel\{[^}]*border-radius:10px/.test(clientSrc) &&
+        !clientSrc.includes('dsh-tts-profile-title');
+      check('plugin-owned cards/callouts share surface tokens; profile panel is no longer hand-styled', cardOk,
+        `card=${cardRule.slice(0, 40)} callout=${calloutRule.slice(0, 40)}`);
       // A field note starts at the control column: label 110px + row gap 10px.
       // The old 110px left every hint 10px behind the input above it.
       const noteRule = (clientSrc.match(/\.dsh-tts-note\{[^}]*\}/) || [''])[0];
