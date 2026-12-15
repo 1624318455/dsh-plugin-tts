@@ -148,7 +148,7 @@ try {
   const openBraces = (sheet.match(/\{/g) || []).length;
   const closeBraces = (sheet.match(/\}/g) || []).length;
   check('stylesheet has no truncated rule', openBraces === closeBraces && sheet.trimEnd().endsWith('}'), `{=${openBraces} }=${closeBraces}`);
-  check('stylesheet reaches its last rule', sheet.includes('.dsh-tts-reading-bar:hover{transform:translateX(0) scale(1.03)}'), sheet.slice(-60));
+  check('stylesheet reaches its last rule', sheet.includes('.dsh-tts-nav-pill{padding:0 8px}}') && sheet.includes('.dsh-tts-player-primary{'), sheet.slice(-60));
   check('stylesheet carries the picker and toast-layer rules', sheet.includes('.dsh-tts-dd-trigger{') && sheet.includes('overlayLayer'), undefined);
 
   // ---- i18n preference persistence (round-trip) ----
@@ -615,9 +615,14 @@ if (!failed) {
     const barVisibleAuto = /\.dsh-tts-reading-overlay\[data-visible\][^{]*\.dsh-tts-reading-bar\{[^}]*pointer-events:auto/.test(src);
     check('hidden bar does not intercept clicks', barDefaultNone && barVisibleAuto,
       `defaultNone=${barDefaultNone} visibleAuto=${barVisibleAuto}`);
-    // 4) onBarClick never throws on missing event + reads live shared.speaking
-    const clickOk = /const onBarClick[\s\S]{0,600}?typeof e\.stopPropagation[\s\S]{0,200}?shared\.speaking\) togglePause\(\)/.test(src);
-    check('onBarClick hardened (no-throw + live speaking)', clickOk);
+    // 4) mini player uses direct controls (pause/speed/outline/stop) instead
+    //    of making the whole status bar a click target.
+    const clickOk = /role: "toolbar"/.test(src) &&
+      /dsh-tts-player-primary/.test(src) && /dsh-tts-player-speed/.test(src) && /dsh-tts-player-stop/.test(src) &&
+      /playerClick\(stopSpeaking\)/.test(src) && /playerClick\(cycleSpeed\)/.test(src) &&
+      /playerClick\(\(\) => \{ if \(shared\.speaking\) togglePause\(\); \}\)/.test(src) &&
+      !/onClick: onBarClick/.test(src);
+    check('mini player exposes direct pause/speed/outline/stop controls', clickOk);
     // 5) scroll-follow v2: block-index stepwise signal, visibility-driven
     // minimal scrolling (no polling loop), latch-off with manual resume.
     const stepOk = /const ttsBlockIdx = \(\) =>/.test(src) && /ttsBlockHead/.test(src) &&
@@ -1311,7 +1316,8 @@ if (!failed) {
     && /const ttsLocateOutline = item =>/.test(clientSrc)
     && /data-level/.test(clientSrc);
   const uiOk = clientSrc.includes('className: "dsh-tts-reading-chunks"')
-    && clientSrc.includes('className: "dsh-tts-chunk-toggle"')
+    && clientSrc.includes('dsh-tts-player-btn dsh-tts-player-text')
+    && clientSrc.includes('"aria-expanded": chunkListOpen ? "true" : "false"')
     && clientSrc.includes('t("overlay.chunks")')
     && clientSrc.includes('t("overlay.chunkNote")')
     && /const \[chunkListOpen, setChunkListOpen\] = react\.useState\(false\)/.test(clientSrc);
