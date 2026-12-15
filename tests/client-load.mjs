@@ -542,7 +542,7 @@ if (!failed) {
       check('switch copies the shell spec (border-box + corner-shape)', swRule.includes('box-sizing:border-box') && swRule.includes('corner-shape:round') && swRule.includes('width:36px') && swRule.includes('height:20px'), swRule.slice(0, 64));
       // Form controls take their corner from the shell's radius scale (4/8/12/16/20/28),
       // never from a hand-picked px value — the earlier 8px set read as a different product.
-      const ctlClasses = ['ctl', 'dd-trigger', 'dd-item', 'dd-menu', 'rvc-input', 'preview-input', 'browse'];
+      const ctlClasses = ['ctl', 'dd-trigger', 'dd-item', 'dd-menu', 'rvc-input', 'preview-input', 'btn'];
       const ctlRules = ctlClasses.map(c => (clientSrc.match(new RegExp('\\.dsh-tts-' + c + '\\{[^}]*\\}')) || [''])[0]).filter(Boolean);
       check('controls take their radius from --dsw-radius-* tokens', ctlRules.length === ctlClasses.length && ctlRules.every(r => /border-radius:var\(--dsw-radius-/.test(r)), `rules=${ctlRules.length}`);
       // A picker on a settings row is PermissionRow's .selector, NOT the
@@ -593,9 +593,21 @@ if (!failed) {
       // field box. The previous rule targeted .dsh-tts-rvc-row, where no button
       // ever sits — it was dead CSS and the buttons stayed 28px beside a 32px
       // input. Pin the selector that actually matches.
-      const pathBtn = (clientSrc.match(/\.dsh-tts-path \.dsh-tts-browse\{[^}]*\}/) || [''])[0];
+      const pathBtn = (clientSrc.match(/\.dsh-tts-path \.dsh-tts-btn\{[^}]*\}/) || [''])[0];
       check('path-row buttons take the field height', pathBtn.includes('height:32px') && pathBtn.includes('border-radius:var(--dsw-radius-md)'), pathBtn.slice(0, 56));
-      check('no dead browse rule under a label row', !/\.dsh-tts-rvc-row \.dsh-tts-browse\{/.test(clientSrc), undefined);
+      check('no dead button rule under a label row', !/\.dsh-tts-rvc-row \.dsh-tts-btn\{/.test(clientSrc), undefined);
+      // Plugin-owned action buttons share one primitive: 4 tones + 3 sizes.
+      const btnBase = (clientSrc.match(/"\.dsh-tts-btn\{[^}]*\}/) || [''])[0];
+      const btnOk = clientSrc.includes('const TtsButton = props =>')
+        && btnBase.includes('height:28px') && btnBase.includes('border-radius:var(--dsw-radius-sm)')
+        && btnBase.includes('font-size:12px') && btnBase.includes('white-space:nowrap')
+        && ['.dsh-tts-btn-primary{', '.dsh-tts-btn-secondary{', '.dsh-tts-btn-ghost{', '.dsh-tts-btn-danger{', '.dsh-tts-btn-xs{', '.dsh-tts-btn-field{', '.dsh-tts-btn-danger.dsh-tts-btn-armed{']
+          .every(r => clientSrc.includes(r))
+        && !/dsh-tts-(browse|disc-btn|compact-btn|pack-btn|pack-uninstall|errbox-btn|preview-btn)\b/.test(clientSrc)
+        && /react\.createElement\(\s*TtsButton,\s*\{[\s\S]{0,200}?variant: "ghost",\s*size: "xs"/.test(clientSrc)
+        && /react\.createElement\(\s*TtsButton,\s*\{[\s\S]{0,200}?variant: "primary"/.test(clientSrc);
+      check('plugin-owned buttons share TtsButton tones/sizes and legacy button classes are gone', btnOk,
+        `base=${btnBase.slice(0, 48)}`);
       // A field note starts at the control column: label 110px + row gap 10px.
       // The old 110px left every hint 10px behind the input above it.
       const noteRule = (clientSrc.match(/\.dsh-tts-note\{[^}]*\}/) || [''])[0];

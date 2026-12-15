@@ -118,7 +118,7 @@ const sheet = await page.evaluate(() => {
     close: (css.match(/\}/g) || []).length,
     tail: css.slice(-80),
     hasTrigger: css.includes('.dsh-tts-dd-trigger{'),
-    hasPathRule: css.includes('.dsh-tts-path .dsh-tts-browse{'),
+    hasPathRule: css.includes('.dsh-tts-path .dsh-tts-btn{'),
   };
 });
 console.log('--- stylesheet ---');
@@ -177,7 +177,7 @@ const boxes = await page.evaluate(() => {
       children: [...el.children].map(c => ({ cls: String(c.className).slice(0, 34), h: Math.round(c.getBoundingClientRect().height * 10) / 10 })),
     })),
     inputs: [...document.querySelectorAll('.dsh-tts-rvc-input')].slice(0, 5).map(el => ({ h: Math.round(el.getBoundingClientRect().height), radius: cs(el).borderTopLeftRadius, border: cs(el).borderTopWidth })),
-    buttons: [...document.querySelectorAll('.dsh-tts-browse')].slice(0, 8).map(el => ({
+    buttons: [...document.querySelectorAll('.dsh-tts-btn')].slice(0, 8).map(el => ({
       h: Math.round(el.getBoundingClientRect().height), inPath: !!el.closest('.dsh-tts-path'),
     })),
     switches: [...document.querySelectorAll('.dsh-tts-switch')].slice(0, 4).map(box),
@@ -356,7 +356,7 @@ const fieldBoxes = await page.evaluate(() => {
     fields: [...document.querySelectorAll('.dsh-tts-dd-trigger')]
       .filter(el => el.closest('.dsh-tts-rvc-row') || el.closest('.dsh-tts-path'))
       .map(el => ({ h: h(el), radius: cs(el).borderTopLeftRadius, border: cs(el).borderTopWidth })),
-    buttons: [...document.querySelectorAll('.dsh-tts-browse')].map(el => ({
+    buttons: [...document.querySelectorAll('.dsh-tts-btn')].map(el => ({
       h: h(el), inPath: !!el.closest('.dsh-tts-path'), radius: cs(el).borderTopLeftRadius,
     })),
     // A note's left edge must line up with the control above it. It used to be
@@ -442,7 +442,7 @@ const prepEmpty = await prepModule.locator('.dsh-tts-prep-empty').count();
 check('preprocess panel shows an empty hint before any rule', prepEmpty === 1,
   `empty-hint=${prepEmpty}`);
 
-await prepModule.locator('.dsh-tts-browse', { hasText: '模板：去中文括号' }).first().click();
+await prepModule.locator('.dsh-tts-btn', { hasText: '模板：去中文括号' }).first().click();
 await prepModule.locator('.dsh-tts-prep-row').first().waitFor({ timeout: 5000 });
 const prepAfterTpl = await page.evaluate(() => {
   const mod = [...document.querySelectorAll('.dsh-tts-module')]
@@ -469,7 +469,7 @@ const prepInvalid = await prepModule.locator('.dsh-tts-prep-row[data-invalid="tr
 check('an invalid regex is flagged red on the row', prepInvalid === 1, `invalid=${prepInvalid}`);
 await prepModule.locator('.dsh-tts-prep-pattern').first().fill('（[^）]*）');
 
-await prepModule.locator('.dsh-tts-browse', { hasText: '删除此规则' }).first().click();
+await prepModule.locator('.dsh-tts-btn', { hasText: '删除此规则' }).first().click();
 await page.waitForTimeout(150);
 const prepReset = await page.evaluate(() => {
   const mod = [...document.querySelectorAll('.dsh-tts-module')]
