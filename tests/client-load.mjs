@@ -1267,6 +1267,10 @@ if (!failed) {
     && /store\.setItem\(SETTINGS_KEY, JSON\.stringify\(data\)\);\s*lastSavedAt = Date\.now\(\);/.test(clientSrc);
   const uiOk = /const savedAtText = lastSavedAt/.test(clientSrc)
     && /className: "dsh-tts-saved"/.test(clientSrc)
+    && /key: lastSavedAt \|\| 0/.test(clientSrc)
+    && /\.dsh-tts-saved\{[^}]*position:absolute[^}]*top:calc\(100% \+ 8px\)/.test(clientSrc)
+    && /dsh-tts-saved-pop 2\.6s ease forwards/.test(clientSrc)
+    && !/savedJustNow|dsh-tts-saved-flash/.test(clientSrc)
     && /searchBox,[\s\S]{0,200}sectionNav,[\s\S]{0,300}saveIndicator,/.test(clientSrc);
   const scopeOk = /let lastSavedScope = "";/.test(clientSrc)
     && /function saveSettings\(scope\)/.test(clientSrc)
