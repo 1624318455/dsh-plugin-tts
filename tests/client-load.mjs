@@ -274,9 +274,15 @@ if (!failed) {
         if (Array.isArray(ch)) { for (const c of ch) { if (hasClass(c, cls)) return true; } }
         return false;
       };
-      check('auto-read rendered as labeled pill', hasClass(node, 'dsh-tts-auto-pill') && hasClass(node, 'dsh-tts-auto-label'), undefined);
+      const pillRule = (clientSrc.match(/\.dsh-tts-auto-pill\{[^}]*\}/) || [''])[0];
+      const seatOk = pillRule.includes('height:28px') && pillRule.includes('border-radius:var(--dsw-radius-sm)') &&
+        pillRule.includes('background:transparent') && pillRule.includes('font-size:13px') &&
+        !clientSrc.includes('dsh-tts-auto-dot') && /"aria-pressed": on \? "true" : "false"/.test(clientSrc);
+      check('auto-read rendered as a 28px composer seat with explicit pressed state',
+        hasClass(node, 'dsh-tts-auto-pill') && hasClass(node, 'dsh-tts-auto-label') && seatOk,
+        seatOk ? undefined : pillRule.slice(0, 80));
     } catch (e) {
-      check('auto-read rendered as labeled pill', false, String(e && e.stack || e).slice(0, 200));
+      check('auto-read rendered as a 28px composer seat with explicit pressed state', false, String(e && e.stack || e).slice(0, 200));
     }
   }
 }
