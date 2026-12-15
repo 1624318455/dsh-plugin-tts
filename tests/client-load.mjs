@@ -1461,6 +1461,14 @@ if (!failed) {
   try { dispose = effect && effect.fn(); } catch (e) { check('selection-read effect installs listeners', false, String(e && e.message || e)); }
   const mouseUp = pendingListeners.get('mouseup') || [];
   check('selection-read effect listens for mouseup', mouseUp.length === 1, `handlers=${mouseUp.length}`);
+  const touchEnd = pendingListeners.get('touchend') || [];
+  const chipStyleOk = /\.dsh-tts-sel-btn\{[^}]*background:var\(--dsw-menu-surface-fill\)/.test(clientSrc)
+    && /\.dsh-tts-sel-btn\{[^}]*box-shadow:var\(--dsw-elevation-prominent\)/.test(clientSrc)
+    && !/#0B1526|#16233A/.test(clientSrc)
+    && clientSrc.includes('dsh-tts-sel-icon')
+    && touchEnd.length === 1;
+  check('selection chip is theme-aware, icon-labeled and supports touch selection', chipStyleOk,
+    `touchHandlers=${touchEnd.length}`);
 
   const rafQueue = [];
   let rafId = 0;
