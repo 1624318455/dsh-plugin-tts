@@ -4,7 +4,7 @@
      publish workflow 会自动抽取对应版本小节作为 GitHub Release 说明（extract step）。
      格式约定：每个版本一个 `## vX.Y.Z — YYYY-MM-DD` 小节，新版本在上；小节之间空一行。 -->
 
-## 未发布
+## v0.12.3 — 2026-12-16
 
 ### 修复
 - **Edge TTS 常驻连接池（issue #17）**：长回复分块朗读不再每段新建 `node -e` 进程与 WebSocket；改为一个常驻 worker + 一条复用连接，插件启动时预热，空闲 5 分钟回收。进程启动失败、worker 退出或宿主请求超时自动回落到原来的 spawn 路径；`/diagnose` 新增 `worker.transport` 与 `edgePool` 连接统计。
