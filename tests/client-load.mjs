@@ -281,6 +281,22 @@ if (!failed) {
   }
 }
 
+// Message action row: the read button is a stop toggle and the row never grows
+// extra controls (pause/speed/progress moved to the floating player). Download
+// failures use toasts instead of injecting an inline error into the host row.
+{
+  const start = clientSrc.indexOf('function ReadAloudButton(props)');
+  const end = clientSrc.indexOf('slots.inject("conversation.chat.assistant-actions"', start);
+  const body = start >= 0 && end > start ? clientSrc.slice(start, end) : '';
+  const stableOk = !!body && !/const controls = isPlaying/.test(body) &&
+    !/dsh-tts-mini-pause|dsh-tts-mini-speed|dsh-tts-chunk-pill|dsh-tts-dl-err/.test(body) &&
+    (body.match(/className: "dsh-tts-action/g) || []).length === 2;
+  const toggleOk = /if \(isPlaying\) \{\s*\/\/[^\n]*\n\s*stopSpeaking\(\);\s*return;/.test(body) || /if \(isPlaying\) \{\s*stopSpeaking\(\);\s*return;/.test(body);
+  const toastOk = /const onDlError = msg => showToast\(/.test(body) && !/dlErr/.test(body);
+  check('read-aloud action toggles stop without shifting the host action row', stableOk && toggleOk && toastOk,
+    `stable=${stableOk} toggle=${toggleOk} toast=${toastOk}`);
+}
+
 // Toast: showToast() must render a visible toast node in shell.overlay with the
 // message; dismissToast() must remove it. (This is the error-surfacing channel
 // added for message read-aloud / auto-read failures + RVC fallback notices.)
