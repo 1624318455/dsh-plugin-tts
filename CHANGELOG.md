@@ -4,6 +4,13 @@
      publish workflow 会自动抽取对应版本小节作为 GitHub Release 说明（extract step）。
      格式约定：每个版本一个 `## vX.Y.Z — YYYY-MM-DD` 小节，新版本在上；小节之间空一行。 -->
 
+## 未发布
+
+### 修复
+- **Edge TTS 常驻连接池（issue #17）**：长回复分块朗读不再每段新建 `node -e` 进程与 WebSocket；改为一个常驻 worker + 一条复用连接，插件启动时预热，空闲 5 分钟回收。进程启动失败、worker 退出或宿主请求超时自动回落到原来的 spawn 路径；`/diagnose` 新增 `worker.transport` 与 `edgePool` 连接统计。
+- **UI 设置增加 Host 侧镜像（issue #16）**：音色、语速/音调/音量、自动朗读、文本预处理规则、会话音色配置等 UI 偏好除 localStorage 外同步写入 `config/settings.json` 的 `ui` 字段。启动时以 Host 文件为准、localStorage 兜底；浏览器存储被清空后可自动恢复，已有 localStorage 设置首次升级时自动迁移到 Host；恢复默认设置同时同步 Host，避免旧配置复活。
+- **文本预处理规则恢复**：修复 `PREPROCESS_MAX_RULES` 声明晚于 `loadSettings()` 导致的暂时性死区，之前 localStorage 中只要有预处理规则，加载时就会提前中断并丢掉后续设置。
+
 ## v0.12.2 — 2026-12-07
 
 ### 修复

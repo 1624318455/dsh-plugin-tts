@@ -25,6 +25,8 @@ npm run test:all    # 以上全部
 | 客户端加载/渲染 | `tests/client-load.mjs` (`npm run test:client`) | 无（mock 浏览器） | `lib/client.js` 在 mock 环境加载、`apply()` 运行、4 个组件（auto-read/read/xml/设置面板）渲染不抛错 |
 | 设置入口兼容 | `tests/bundle-slot.mjs` | 无（mock slots 服务） | 标准壳（有插件标签页）/ 新版壳（无标签页）/ 两者兼具 / 恶意壳：面板只出现一次；无标签页时注册为设置一级「dsh-plugin-tts」（order 25，Agent 预设之后、插件市场之前） |
 | 模型扫描 / 候选库 | `tests/discovery.mjs` | 无（临时目录 + 自建 zip） | RVC 内容指纹（zip+pickle 键）、`D_` 判别器降级、外来 `.pth` 不误判、GSV/Index/Cosy 安装识别、Cloud 凭据、内容 id 跨改名/搬家稳定、目录扫描、候选持久化、精确校验 |
+| UI 设置 Host 镜像（#16） | `tests/ui-prefs.mjs` (`npm run test:ui-prefs`) | 无（mock 浏览器/fetch + 临时 Host 目录） | `ui-prefs` 路由读写与拒绝非法/超大载荷、文件 `ui` 字段、Host 优先/localStorage 兜底、首次升级迁移、保存双写并剥离服务密钥、恢复默认覆盖 Host |
+| Edge 连接池（#17） | `tests/edge-pool.mjs` (`npm run test:edge-pool`) | 真实 Edge TTS 联网 | 连续合成复用同一条 WebSocket（connections < sent）、在途池故障自动回落到 spawn 路径且仍返回音频、诊断留痕 |
 
 ## test:live 的环境约定（跨平台友好）
 

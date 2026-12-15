@@ -514,6 +514,10 @@ if (speakRoute && audioRoute) {
     check('diagnose exposes worker meta for the log bundle',
       dgData.worker && dgData.worker.chromium === '143.0.3650.75' && dgData.worker.singleTimeoutMs === 20000 && dgData.worker.spawnTimeoutMs === 45000,
       JSON.stringify(dgData.worker));
+    check('diagnose exposes socket-reuse pool transport (issue #17)',
+      dgData.worker && /socket-reuse-pool/.test(String(dgData.worker.transport || '')) &&
+      dgData.edgePool && typeof dgData.edgePool === 'object' && typeof dgData.edgePool.connections === 'number',
+      JSON.stringify({ worker: dgData.worker, edgePool: dgData.edgePool }));
     check('diagnose exposes recent host errors array', Array.isArray(dgData.recent), JSON.stringify(dgData.recent));
     const dgBad = await call(diagnoseRoute, mockReq('/dsh-tts-api/diagnose', JSON.stringify({
       rvcBaseUrl: 'http://127.0.0.1:1'
@@ -1119,6 +1123,40 @@ if (speakRoute && audioRoute) {
     await call(cfgSave, { ...mockReq('/dsh-tts-api/rvc-config-save', JSON.stringify({ rvc: prev })), method: 'POST' }, mockRes());
     if (!prev.baseUrl) await call(cfgSave, { ...mockReq('/dsh-tts-api/rvc-config-save', JSON.stringify({ rvc: { baseUrl: '', model: '' } })), method: 'POST' }, mockRes());
     check('rvc-config round-trip restore ok', true);
+  }
+}
+
+// --- Host-backed UI preference mirror (issue #16) ---
+{
+  const cfgGet = routes.find((r) => r.kind === 'exact' && r.path === '/dsh-tts-api/ui-prefs');
+  const cfgSave = routes.find((r) => r.kind === 'exact' && r.path === '/dsh-tts-api/ui-prefs-save');
+  check('plugin registers ui-prefs routes', cfgGet !== undefined && cfgSave !== undefined);
+  if (cfgGet && cfgSave) {
+    const g0 = await call(cfgGet, { ...mockReq('/dsh-tts-api/ui-prefs'), method: 'GET' }, mockRes());
+    check('ui-prefs GET returns null before first save',
+      g0.head.code === 200 && JSON.parse(g0.body).ui === null, g0.body.slice(0, 120));
+    const bad = await call(cfgSave, { ...mockReq('/dsh-tts-api/ui-prefs-save', JSON.stringify({ ui: [] })), method: 'POST' }, mockRes());
+    check('ui-prefs-save rejects non-object payloads', bad.head.code === 400, bad.body.slice(0, 120));
+    const payload = {
+      autoRead: true,
+      voice: 'zh-CN-YunyangNeural',
+      preprocess: [{ pattern: '（[^）]*）', replace: '', enabled: true }],
+      voiceProfiles: [{ id: 'p1', name: 'A', sessionId: 's1', provider: 'rvc', config: { model: '/m.pth' } }],
+      notify: { enabled: true }
+    };
+    const s1 = await call(cfgSave, { ...mockReq('/dsh-tts-api/ui-prefs-save', JSON.stringify({ ui: payload })), method: 'POST' }, mockRes());
+    check('ui-prefs-save persists UI snapshot',
+      s1.head.code === 200 && JSON.parse(s1.body).ok === true, s1.body.slice(0, 120));
+    const g1 = await call(cfgGet, { ...mockReq('/dsh-tts-api/ui-prefs'), method: 'GET' }, mockRes());
+    const g1d = JSON.parse(g1.body);
+    check('ui-prefs GET round-trips preprocess/voiceProfiles',
+      g1d.ui && g1d.ui.autoRead === true && g1d.ui.preprocess && g1d.ui.preprocess[0].pattern === payload.preprocess[0].pattern &&
+      g1d.ui.voiceProfiles && g1d.ui.voiceProfiles[0].sessionId === 's1', g1.body.slice(0, 220));
+    const rvcSave = routes.find((r) => r.kind === 'exact' && r.path === '/dsh-tts-api/rvc-config-save');
+    await call(rvcSave, { ...mockReq('/dsh-tts-api/rvc-config-save', JSON.stringify({ rvc: { baseUrl: 'http://127.0.0.1:4899' } })), method: 'POST' }, mockRes());
+    const g2 = JSON.parse((await call(cfgGet, { ...mockReq('/dsh-tts-api/ui-prefs'), method: 'GET' }, mockRes())).body);
+    check('saving rvc-config preserves ui-prefs mirror',
+      g2.ui && g2.ui.voice === 'zh-CN-YunyangNeural' && g2.ui.voiceProfiles[0].sessionId === 's1', JSON.stringify(g2.ui).slice(0, 160));
   }
 }
 
