@@ -148,7 +148,7 @@ try {
   const openBraces = (sheet.match(/\{/g) || []).length;
   const closeBraces = (sheet.match(/\}/g) || []).length;
   check('stylesheet has no truncated rule', openBraces === closeBraces && sheet.trimEnd().endsWith('}'), `{=${openBraces} }=${closeBraces}`);
-  check('stylesheet reaches its last rule', sheet.includes('.dsh-tts-nav-pill{padding:0 8px}}') && sheet.includes('.dsh-tts-player-primary{'), sheet.slice(-60));
+  check('stylesheet reaches its last rule', sheet.includes('.dsh-tts-nav-dd{flex-basis:132px;width:132px;min-width:104px}}') && sheet.includes('.dsh-tts-player-primary{'), sheet.slice(-60));
   check('stylesheet carries the picker and toast-layer rules', sheet.includes('.dsh-tts-dd-trigger{') && sheet.includes('overlayLayer'), undefined);
 
   // ---- i18n preference persistence (round-trip) ----
@@ -898,13 +898,19 @@ if (!failed) {
 // ---- sticky section nav + provider status dots ----
 {
   const navOk =
-    clientSrc.includes('const voiceNav = react.createElement(') &&
+    clientSrc.includes('const sectionNav = react.createElement(TtsSelect') &&
+    clientSrc.includes('const jumpToSection = id =>') &&
     clientSrc.includes('"dsh-tts-sec-provider"') &&
+    clientSrc.includes('"dsh-tts-sec-profiles"') &&
     clientSrc.includes('"dsh-tts-sec-diag"') &&
     clientSrc.includes('"dsh-tts-sec-follow"') &&
     clientSrc.includes('"dsh-tts-sec-notify"') &&
+    clientSrc.includes('"dsh-tts-sec-disc"') &&
     clientSrc.includes('"dsh-tts-sec-prep"') &&
     clientSrc.includes('"dsh-tts-sec-data"') &&
+    clientSrc.includes('const [activeSection, setActiveSection] = react.useState(') &&
+    clientSrc.includes('className: "dsh-tts-toolbar"') &&
+    !clientSrc.includes('className: "dsh-tts-nav-pill"') &&
     /scrollIntoView\(\{ behavior: "smooth", block: "start" \}\)/.test(clientSrc);
   const dotOk =
     clientSrc.includes('const StatusDot = props =>') &&
@@ -918,7 +924,9 @@ if (!failed) {
     clientSrc.includes('providerStatus: {}');
   const i18nOk =
     (clientSrc.match(/"status\.ok":/g) || []).length === 2 &&
-    (clientSrc.match(/"nav\.follow":/g) || []).length === 2;
+    (clientSrc.match(/"nav\.follow":/g) || []).length === 2 &&
+    (clientSrc.match(/"nav\.jump":/g) || []).length === 2 &&
+    (clientSrc.match(/"nav\.profiles":/g) || []).length === 2;
   check('sticky section nav + provider status dots wired to light probe',
     navOk && dotOk && probeOk && i18nOk,
     `nav=${navOk} dots=${dotOk} probe=${probeOk} i18n=${i18nOk}`);
