@@ -1631,6 +1631,20 @@ if (!failed) {
     `reducedMotion=${rmOk} focus=${focusOk}`);
 }
 
+// ---- chunk-progress notifications are isolated from the heavy settings tree ----
+{
+  const statusStart = clientSrc.indexOf('function TtsPreviewStatus(props)');
+  const statusEnd = clientSrc.indexOf('// ---------- 1) input.left', statusStart);
+  const statusBody = statusStart >= 0 && statusEnd > statusStart ? clientSrc.slice(statusStart, statusEnd) : '';
+  const ok = /function notify\(topic\)/.test(clientSrc)
+    && /fn\.__ttsIgnore && fn\.__ttsIgnore\.indexOf\(topic\) >= 0/.test(clientSrc)
+    && (clientSrc.match(/notify\("chunk"\)/g) || []).length >= 4
+    && /useSharedForce\(\{ ignore: \["chunk"\] \}\)/.test(clientSrc)
+    && !!statusBody && /useSharedForce\(\)/.test(statusBody) && /shared\.chunkProgress/.test(statusBody)
+    && clientSrc.includes('react.createElement(TtsPreviewStatus, { playing: isPreviewPlaying })');
+  check('chunk progress isolates re-renders to a tiny preview status subscriber', ok, `isolated=${ok}`);
+}
+
 // ---- shared tooltip layer: hover + keyboard focus, no CSS pseudo / clipping ----
 {
   const cssOk = /"\.dsh-tts-tooltip\{[^}]*position:fixed[^}]*z-index:4000/.test(clientSrc)
