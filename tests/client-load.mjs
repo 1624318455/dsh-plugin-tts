@@ -937,6 +937,8 @@ if (!failed) {
     clientSrc.includes('"dsh-tts-sec-data"') &&
     clientSrc.includes('const [activeSection, setActiveSection] = react.useState(') &&
     clientSrc.includes('className: "dsh-tts-toolbar"') &&
+    /for \(const \[, id\] of navSections\) \{/.test(clientSrc) &&
+    !/querySelectorAll\("\[id\^='dsh-tts-sec-'\]"\)/.test(clientSrc) &&
     !clientSrc.includes('className: "dsh-tts-nav-pill"') &&
     /scrollIntoView\(\{ behavior: "smooth", block: "start" \}\)/.test(clientSrc);
   const dotOk =
