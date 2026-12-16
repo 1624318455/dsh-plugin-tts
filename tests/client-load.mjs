@@ -940,7 +940,7 @@ if (!failed) {
     /for \(const \[, id\] of navSections\) \{/.test(clientSrc) &&
     !/querySelectorAll\("\[id\^='dsh-tts-sec-'\]"\)/.test(clientSrc) &&
     !clientSrc.includes('className: "dsh-tts-nav-pill"') &&
-    /scrollIntoView\(\{ behavior: "smooth", block: "start" \}\)/.test(clientSrc);
+    /el\.scrollIntoView\(\{ behavior: ttsPrefersReducedMotion\(\) \? "auto" : "smooth", block: "start" \}\)/.test(clientSrc);
   const dotOk =
     clientSrc.includes('const StatusDot = props =>') &&
     clientSrc.includes('const providerStatusFromChecks = checks =>') &&
@@ -1615,6 +1615,20 @@ if (!failed) {
   check('a hidden host toolbar is ignored', Math.abs(px(wrapEl.style.left) - 557) <= 1, `left=${wrapEl.style.left}`);
 
   if (typeof dispose === 'function') { try { dispose(); } catch (e) {} }
+}
+
+// ---- motion + focus polish: reduced-motion fallbacks and focus-visible coverage ----
+{
+  const rmOk = /@media \(prefers-reduced-motion:reduce\)\{/.test(clientSrc)
+    && /\.dsh-tts-eq-bar\{animation:none !important;height:9px\}/.test(clientSrc)
+    && /\.dsh-tts-spinner\{animation:dsh-tts-spin 1\.6s linear infinite !important\}/.test(clientSrc)
+    && /\.dsh-tts-saved\{animation:dsh-tts-saved-hold 2\.6s linear forwards !important\}/.test(clientSrc)
+    && /function ttsPrefersReducedMotion\(\)/.test(clientSrc)
+    && (clientSrc.match(/ttsPrefersReducedMotion\(\) \? "auto" : "smooth"/g) || []).length >= 4;
+  const focusOk = ['.dsh-tts-action:focus-visible{', '.dsh-tts-follow-pill:focus-visible{', '.dsh-tts-toast-action:focus-visible,.dsh-tts-toast-close:focus-visible{', '.dsh-tts-diag-retry:focus-visible{', '.dsh-tts-btn:focus-visible{', '.dsh-tts-player-btn:focus-visible{', '.dsh-tts-auto-pill:focus-visible{', '.dsh-tts-outline-close:focus-visible{', '.dsh-tts-sel-btn:focus-visible{']
+    .every(r => clientSrc.includes(r));
+  check('reduced-motion fallbacks + focus-visible rings cover custom interactive controls', rmOk && focusOk,
+    `reducedMotion=${rmOk} focus=${focusOk}`);
 }
 
 // ---- shared tooltip layer: hover + keyboard focus, no CSS pseudo / clipping ----
