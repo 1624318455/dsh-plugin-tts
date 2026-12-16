@@ -1199,6 +1199,29 @@ if (!failed) {
   check('model-scan actions toast + the candidate library explains itself and anchors', ok, `feedback=${ok}`);
 }
 
+// ---- discovery cards: quiet hierarchy + folded evidence/actions ------------
+{
+  const start = clientSrc.indexOf('const card = (c, index, primary, secondary) => {');
+  const end = clientSrc.indexOf('const pickerModal = () => {', start);
+  const body = start >= 0 && end > start ? clientSrc.slice(start, end) : '';
+  const cardOk = !!body
+    && (body.match(/badge\(/g) || []).length === 1
+    && /dsh-tts-disc-meta/.test(body) && /providerLabel\(c\), kindLabel\(c\), statusLabel\(c\)/.test(body)
+    && /dsh-tts-disc-ev-toggle/.test(body) && /openEvidence/.test(body)
+    && /t\("disc\.more"\)/.test(body) && /t\("disc\.moreLess"\)/.test(body)
+    && /dsh-tts-disc-more/.test(body) && /react\.createElement\(TtsButton, \{/.test(body)
+    && /const \[openEvidence, setOpenEvidence\] = react\.useState\(\{\}\)/.test(clientSrc)
+    && /const \[openMore, setOpenMore\] = react\.useState\(\{\}\)/.test(clientSrc)
+    && (clientSrc.match(/"disc\.evidence":/g) || []).length === 2
+    && (clientSrc.match(/"disc\.more":/g) || []).length === 2
+    && (clientSrc.match(/"disc\.moreLess":/g) || []).length === 2;
+  const cssOk = /\.dsh-tts-disc-path\{[^}]*-webkit-line-clamp:2/.test(clientSrc)
+    && /\.dsh-tts-disc-more\{/.test(clientSrc)
+    && /\.dsh-tts-disc-ev-toggle\[aria-expanded=true\]::before\{transform:rotate\(90deg\)\}/.test(clientSrc);
+  check('discovery cards show one confidence badge, muted metadata, folded evidence and secondary actions',
+    cardOk && cssOk, `card=${cardOk} css=${cssOk}`);
+}
+
 // ---- GSV voice library: health badges + record actions --------------------
 {
   const healthOk = /const gsvVoiceHealth = v =>/.test(clientSrc)
