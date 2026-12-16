@@ -1617,6 +1617,25 @@ if (!failed) {
   if (typeof dispose === 'function') { try { dispose(); } catch (e) {} }
 }
 
+// ---- shared tooltip layer: hover + keyboard focus, no CSS pseudo / clipping ----
+{
+  const cssOk = /"\.dsh-tts-tooltip\{[^}]*position:fixed[^}]*z-index:4000/.test(clientSrc)
+    && /role", "tooltip"/.test(clientSrc)
+    && !/\[data-tts-tip\]:hover::after/.test(clientSrc)
+    && !/\[data-tts-tip\]:hover::before/.test(clientSrc);
+  const jsOk = /ctx\.effect\(setupTtsTooltips, "dsh-plugin-tts: tooltips"\)/.test(clientSrc)
+    && /document\.addEventListener\("pointerover", onOver, true\)/.test(clientSrc)
+    && /document\.addEventListener\("focusin", onFocusIn, true\)/.test(clientSrc)
+    && /document\.addEventListener\("focusout", onFocusOut, true\)/.test(clientSrc)
+    && /el\.setAttribute\("aria-describedby", "dsh-tts-tooltip"\)/.test(clientSrc)
+    && /Date\.now\(\) - lastPointerAt < 600/.test(clientSrc)
+    && /if \(e\.key === "Escape"\) hide\(\);/.test(clientSrc)
+    && /window\.addEventListener\("scroll", onScroll, true\)/.test(clientSrc)
+    && !/title: t\("follow\.resumeTip"\)/.test(clientSrc);
+  check('tooltips use a fixed portal layer for hover/focus, clamp to viewport and retire the CSS pseudo tooltip',
+    cssOk && jsOk, `css=${cssOk} js=${jsOk}`);
+}
+
 const failedCount = results.filter(r => !r.ok).length;
 console.log(`\n${results.length - failedCount}/${results.length} client-load checks passed`);
 process.exit(failedCount === 0 ? 0 : 1);
