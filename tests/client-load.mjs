@@ -1153,13 +1153,24 @@ if (!failed) {
 // and a column flex list shrinks every row to a sliver (text clipped to dots).
 // The picker must portal to <body> and keep items at their natural height.
 {
-  const cssOk = /\.dsh-tts-disc-picker-item\{flex:none;min-height:30px;/.test(clientSrc)
+  const cssOk = /\.dsh-tts-disc-picker-item\{[^}]*flex:none[^}]*min-height:32px;/.test(clientSrc)
     && /\.dsh-tts-disc-picker\{position:fixed;inset:0;z-index:2147483000;/.test(clientSrc)
     && /\.dsh-tts-disc-picker-drives\{/.test(clientSrc)
-    && /\.dsh-tts-disc-picker-input\{/.test(clientSrc);
+    && /\.dsh-tts-disc-picker-input\{/.test(clientSrc)
+    && /\.dsh-tts-disc-picker-card\{[^}]*border-radius:var\(--dsw-radius-xl\)[^}]*box-shadow:var\(--dsw-elevation-prominent\)/.test(clientSrc);
   const portalOk = /reactDom\.createPortal\(layer, document\.body\)/.test(clientSrc);
+  const dialogOk = clientSrc.includes('const TtsDialog = props =>')
+    && /const focusables = \(\) => Array\.from\(card\.querySelectorAll\(/.test(clientSrc)
+    && /if \(e\.key === "Escape"\) \{/.test(clientSrc)
+    && /if \(e\.key !== "Tab"\) return;/.test(clientSrc)
+    && /document\.addEventListener\("focusin", onFocusIn, true\)/.test(clientSrc)
+    && /prev\.focus\(\{ preventScroll: true \}\)/.test(clientSrc)
+    && (clientSrc.match(/react\.createElement\(\s*TtsDialog,/g) || []).length === 3
+    && (clientSrc.match(/className: "dsh-tts-disc-picker"/g) || []).length === 1;
   check('directory picker: rows keep their height and the layer escapes the dialog stacking context',
     cssOk && portalOk, `css=${cssOk} portal=${portalOk}`);
+  check('plugin dialogs share TtsDialog: focus trap, Esc close, focus return, modal surface',
+    dialogOk, `dialog=${dialogOk}`);
 }
 
 // ---- scan results: installs separated, long weight lists folded -----------
