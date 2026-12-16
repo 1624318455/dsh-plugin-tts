@@ -1461,7 +1461,7 @@ if (!failed) {
     && /\.dsh-tts-disc-picker-card\{width:100%;max-width:none;height:100%;max-height:100%/.test(clientSrc)
     && /\.dsh-tts-recent,\.dsh-tts-weights-actions,\.dsh-tts-weights-search,\.dsh-tts-weights-current,\.dsh-tts-note,\.dsh-tts-field-note,\.dsh-tts-svc-actions/.test(clientSrc)
     && /@media \(max-width:480px\)\{/.test(clientSrc)
-    && /\.dsh-tts-reading-overlay\{top:auto;bottom:84px/.test(clientSrc);
+    && /\.dsh-tts-reading-overlay\{top:auto;bottom:168px/.test(clientSrc);
   check('narrow screens stack labels, go full-screen in the picker, and move the reading bar',
     mediaOk, `media=${mediaOk}`);
 }
