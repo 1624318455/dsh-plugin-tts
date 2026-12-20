@@ -838,6 +838,26 @@ if (speakRoute && audioRoute) {
     const r4 = splitText('你好。', 30);
     check('splitText: short text stays one chunk', r4.length === 1 && r4[0] === '你好。', JSON.stringify(r4));
 
+    // Paths / file names / hyphenated identifiers stay atomic (Windows, Unix,
+    // relative); sentence spacing survives the split.
+    const t5 = 'Open C:\\repo\\src\\index.mjs now, then call /api/tts/voices, read dsh-tts-bridge notes and check settings.json.';
+    const r5 = splitText(t5, 16);
+    check('splitText: Windows path never split mid-token',
+      r5.every(p => !p.includes('index.mjs') || p.includes('C: repo src index.mjs')),
+      JSON.stringify(r5));
+    check('splitText: Unix path never split mid-token',
+      r5.every(p => !p.includes('/api/') || p.includes('/api/tts/voices')),
+      JSON.stringify(r5));
+    check('splitText: hyphenated identifier never split mid-token',
+      r5.every(p => !p.includes('dsh-') || p.includes('dsh-tts-bridge')),
+      JSON.stringify(r5));
+    check('splitText: file name never split mid-token',
+      r5.every(p => !p.includes('settings.') || p.includes('settings.json')),
+      JSON.stringify(r5));
+    const r6 = splitText('Hello world. This is a test.', 80);
+    check('splitText: sentence spacing preserved',
+      r6.length === 1 && r6[0] === 'Hello world. This is a test.', JSON.stringify(r6));
+
     // spanParts (scroll-follow P1-3): per-part char spans walk the source in
     // order; concatenated span slices reproduce the text minus whitespace.
     const spanOf = plugin.__test.spanParts;
@@ -863,6 +883,14 @@ if (speakRoute && audioRoute) {
         `packets=${cp.length} spans=${csp && csp.length}`);
       check('spanParts: unwalkable parts return null (fallback signal)',
         spanOf('abc', ['zzz']) === null);
+      // splitText speaks bare backslashes as spaces; spanParts walks the
+      // same-length normalised view, so the highlight mapping still works.
+      const ptxt = '查看 C:\\repo\\src\\index.mjs 的说明。';
+      const pparts = splitText(ptxt, 20);
+      const pspans = spanOf(ptxt, pparts);
+      check('spanParts: walks parts whose backslashes became spaces',
+        Array.isArray(pspans) && pspans.length === pparts.length,
+        'parts=' + pparts.length + ' spans=' + JSON.stringify(pspans));
     }
   }
 }
