@@ -223,6 +223,22 @@ check('plugin registers two routes', speakRoute !== undefined && audioRoute !== 
   check('route scope: mid-apply register failure unwinds earlier routes',
     /simulated register failure/.test(failMessage) && hostRoutes(host).length === 0,
     `msg=${failMessage.slice(0, 60)} left=${hostRoutes(host).length}`);
+
+  // Rollback-friendly sweep: legacy leftovers are removed before registering
+  // anything, so even a failed new apply leaves a clean table for the previous
+  // version's rollback enable.
+  host.exact.set('/dsh-tts-api/services', { kind: 'exact', path: '/dsh-tts-api/services', handler() {} });
+  const cBad2 = scopedCtx(host, '/dsh-tts-api/rvc-config');
+  let failMessage2 = '';
+  try {
+    plugin.apply(cBad2);
+  } catch (e) {
+    failMessage2 = String((e && e.message) || e);
+  }
+  cBad2.dispose();
+  check('route scope: failed apply leaves a clean table for rollback enable',
+    /simulated register failure/.test(failMessage2) && hostRoutes(host).length === 0,
+    `msg=${failMessage2.slice(0, 60)} left=${hostRoutes(host).length}`);
 }
 
 // Package identity consistency: the loader entry name (cordis.patch.yml)
