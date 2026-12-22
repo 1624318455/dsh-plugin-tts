@@ -961,6 +961,76 @@ if (speakRoute && audioRoute) {
     const r4 = splitText('你好。', 30);
     check('splitText: short text stays one chunk', r4.length === 1 && r4[0] === '你好。', JSON.stringify(r4));
 
+    // Issue #19: paths / file names / hyphenated identifiers stay atomic, and
+    // sentence spacing survives splitting without losing repeated punctuation.
+    const t5 = 'Open C:\\repo\\src\\index.mjs now, then call /api/tts/voices, read dsh-tts-bridge notes and check settings.json.';
+    const r5 = splitText(t5, 16);
+    check('splitText: Windows path never split mid-token (separators spoken as spaces)',
+      r5.every(p => !p.includes('index.mjs') || /^C: repo src index\.mjs$/.test(p)), JSON.stringify(r5));
+    check('splitText: Unix path never split mid-token',
+      r5.every(p => !p.includes('/api/') || p.includes('/api/tts/voices')), JSON.stringify(r5));
+    check('splitText: hyphenated identifier never split mid-token',
+      r5.every(p => !p.includes('dsh-') || p.includes('dsh-tts-bridge')), JSON.stringify(r5));
+    check('splitText: file name never split mid-token',
+      r5.every(p => !p.includes('settings.') || p.includes('settings.json')), JSON.stringify(r5));
+    check('splitText: spanParts still walks the original backslashes of Windows paths',
+      Array.isArray(plugin.__test.spanParts(t5, r5)) && plugin.__test.spanParts(t5, r5).length === r5.length,
+      JSON.stringify(plugin.__test.spanParts(t5, r5)));
+
+    const r5b = splitText(t5, 30);
+    check('splitText: restored-length budget keeps chunks <= maxChars when atoms fit',
+      r5b.length > 1 && r5b.every(p => p.length <= 30), `lengths=${r5b.map(p => p.length).join(',')}`);
+
+    const r6 = splitText('Hello world. This is a test.', 80);
+    check('splitText: sentence spacing preserved (ASCII edge)',
+      r6.length === 1 && r6[0] === 'Hello world. This is a test.', JSON.stringify(r6));
+    const r6b = splitText('This is a fairly long sentence, with commas, and spaces, that should stay readable when chunked.', 30);
+    check('splitText: comma spacing preserved inside a long sentence',
+      r6b.some(p => p.includes('commas, and')) && r6b.every(p => !/,\S/.test(p)), JSON.stringify(r6b));
+    check('splitText: comma-split parts still span-mapped',
+      Array.isArray(plugin.__test.spanParts('This is a fairly long sentence, with commas, and spaces, that should stay readable when chunked.', r6b)));
+
+    const r7 = splitText('What?! Really. Hello... Next.', 8);
+    check('splitText: repeated punctuation preserved (?!/... not dropped)',
+      r7.join(' ') === 'What?! Really. Hello... Next.' && r7.every(p => p.length <= 8), JSON.stringify(r7));
+    check('splitText: punctuation-only parts still span-mapped',
+      Array.isArray(plugin.__test.spanParts('What?! Really. Hello... Next.', r7)));
+
+    const r8 = splitText('Please open C:\\repo\\src\\index.mjs. Then run tests.', 80);
+    check('splitText: sentence period after Windows path stays outside the atom',
+      r8.length === 1 && r8[0] === 'Please open C: repo src index.mjs. Then run tests.', JSON.stringify(r8));
+
+    const overAtom = splitText('C:\\repo\\src\\index.mjs。 你好。', 16);
+    check('splitText: over-cap atom keeps trailing punctuation and next sentence stays span-mapped',
+      overAtom.length === 2 && overAtom[0] === 'C: repo src index.mjs。' && overAtom[1] === '你好。' &&
+      Array.isArray(plugin.__test.spanParts('C:\\repo\\src\\index.mjs。 你好。', overAtom)),
+      JSON.stringify(overAtom));
+
+    const urlQuery = splitText('See https://example.com/a.b?x=1&y=2 now.', 80);
+    check('splitText: URL query string stays in one atom and sentence period stays outside',
+      urlQuery.length === 1 && urlQuery[0] === 'See https://example.com/a.b?x=1&y=2 now.', JSON.stringify(urlQuery));
+
+    const r9 = splitText('Use \\n for newline and \\d+ regex.', 80);
+    check('splitText: non-path backslashes are left untouched',
+      r9.length === 1 && r9[0] === 'Use \\n for newline and \\d+ regex.', JSON.stringify(r9));
+
+    const rel = splitText('Read lib\\index.mjs, edit src/app.ts and ./scripts/run.sh, open \\\\server\\share\\a.exe.', 12);
+    check('splitText: relative Windows/Unix paths and UNC paths stay atomic',
+      rel.every(p => !p.includes('lib\\') || p.includes('lib index.mjs')) &&
+      rel.every(p => !p.includes('src/') || p.includes('src/app.ts')) &&
+      rel.every(p => !p.includes('./') || p.includes('./scripts/run.sh')) &&
+      rel.every(p => !p.includes('server') || p.includes('server share a.exe')) &&
+      rel.every(p => p === p.trim()),
+      JSON.stringify(rel));
+    check('splitText: spans still walk relative/UNC paths after separator normalization',
+      Array.isArray(plugin.__test.spanParts('Read lib\\index.mjs, edit src/app.ts and ./scripts/run.sh, open \\\\server\\share\\a.exe.', rel)));
+
+    const emo = splitText('😀'.repeat(30) + '。', 9);
+    check('splitText: emoji surrogate pairs stay intact and span-mapped',
+      emo.every(p => !/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/.test(p)) &&
+      Array.isArray(plugin.__test.spanParts('😀'.repeat(30) + '。', emo)),
+      JSON.stringify(emo.map(p => p.length)));
+
     // spanParts (scroll-follow P1-3): per-part char spans walk the source in
     // order; concatenated span slices reproduce the text minus whitespace.
     const spanOf = plugin.__test.spanParts;
