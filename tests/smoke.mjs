@@ -102,6 +102,129 @@ const audioRoute = routes.find((r) => r.kind === 'prefix' && r.path === '/dsh-tt
 
 check('plugin registers two routes', speakRoute !== undefined && audioRoute !== undefined);
 
+// Route lifecycle / HMR regression coverage (issue #18):
+// - every route registration must be attached to ctx.effect immediately, so
+//   disposing the plugin removes all 59 routes (the old code leaked the 13
+//   routes that were never bound to ctx.effect);
+// - apply -> dispose -> apply on the same host route table must not throw
+//   duplicate exact route;
+// - upgrading from a broken old build whose 13 unbound routes were already
+//   left in the host's exact-route Map must reclaim those own-namespace routes
+//   instead of failing the update (one-time legacy recovery);
+// - if a later register() throws mid-apply, every earlier route registered by
+//   that failed apply must unwind when the failed scope is disposed.
+{
+  // Mirrors @deepseek-ai/dsh-host-webserver: Map-backed exact/prefix tables and
+  // the duplicate-route fence. `host` persists across plugin generations.
+  function makeHost() {
+    return { exact: new Map(), prefixes: new Map() };
+  }
+  function hostRoutes(host) {
+    return [...host.exact.values(), ...host.prefixes.values()];
+  }
+  function scopedCtx(host, failPath) {
+    const effects = [];
+    return {
+      get(name) {
+        if (name !== 'webServer') return undefined;
+        return {
+          exact: host.exact,
+          prefixes: host.prefixes,
+          register(route) {
+            if (failPath && route.path === failPath) throw new Error(`simulated register failure: ${route.path}`);
+            const table = route.kind === 'exact' ? host.exact : host.prefixes;
+            if (table.has(route.path)) throw new Error(`webserver: duplicate ${route.kind} route "${route.path}"`);
+            table.set(route.path, route);
+            return () => { if (table.get(route.path) === route) table.delete(route.path); };
+          },
+        };
+      },
+      // Run route effects right away like cordis; skip the Edge worker warm-up
+      // so repeated scoped applies in this test don't touch the shared pool
+      // that the rest of the smoke suite is using.
+      effect(fn, label) {
+        if (typeof label === 'string' && /edge pool/.test(label)) return;
+        const disposer = fn?.();
+        if (typeof disposer === 'function') effects.push(disposer);
+      },
+      on() { return () => {}; },
+      dispose() {
+        while (effects.length) {
+          const d = effects.pop();
+          try { d(); } catch (e) { /* keep unwinding */ }
+        }
+      },
+    };
+  }
+
+  const host = makeHost();
+  const c1 = scopedCtx(host);
+  plugin.apply(c1);
+  const total = hostRoutes(host).length;
+  const exact = host.exact.size;
+  check('route scope: full apply registers all routes through ctx.effect',
+    total === 59 && exact === 58 && host.prefixes.size === 1, `total=${total} exact=${exact}`);
+  c1.dispose();
+  check('route scope: disposing removes every route (no leaked route disposer)',
+    hostRoutes(host).length === 0 && host.exact.size === 0 && host.prefixes.size === 0,
+    `left=${hostRoutes(host).length}`);
+
+  // Hot reload on the same host route table: old scope disposed, new apply.
+  let reloadThrew = null;
+  let reloadRoutes = -1;
+  const c2 = scopedCtx(host);
+  try {
+    plugin.apply(c2);
+    reloadRoutes = hostRoutes(host).length;
+    c2.dispose();
+    const c3 = scopedCtx(host);
+    plugin.apply(c3);
+    reloadRoutes = hostRoutes(host).length;
+    c3.dispose();
+  } catch (e) {
+    reloadThrew = String((e && e.message) || e);
+  }
+  check('route scope: apply -> dispose -> apply hot reload succeeds',
+    reloadThrew === null && reloadRoutes === 59 && hostRoutes(host).length === 0,
+    `threw=${reloadThrew} routes=${reloadRoutes} left=${hostRoutes(host).length}`);
+
+  // One-time legacy recovery: simulate the 13 routes an old <=0.13.0 instance
+  // left behind after its scope disposed, then apply the fixed plugin on top.
+  const legacyPaths = [
+    '/dsh-tts-api/services', '/dsh-tts-api/service-save', '/dsh-tts-api/service-start',
+    '/dsh-tts-api/service-stop', '/dsh-tts-api/data-dir', '/dsh-tts-api/open-data-dir',
+    '/dsh-tts-api/cache-info', '/dsh-tts-api/cache-clear', '/dsh-tts-api/gsv-fs-list',
+    '/dsh-tts-api/gsv-fs-stat', '/dsh-tts-api/gsv-refs-upload', '/dsh-tts-api/gsv-probe',
+    '/dsh-tts-api/service-suggest',
+  ];
+  const staleHandlers = legacyPaths.map(path => ({ kind: 'exact', path, handler() {} }));
+  legacyPaths.forEach((path, i) => host.exact.set(path, staleHandlers[i]));
+  const cLegacy = scopedCtx(host);
+  let legacyThrew = '';
+  try { plugin.apply(cLegacy); } catch (e) { legacyThrew = String((e && e.message) || e); }
+  const legacyReplaced = legacyPaths.every(p => host.exact.has(p) && !staleHandlers.includes(host.exact.get(p)));
+  check('route scope: leaked legacy routes are reclaimed on upgrade instead of blocking enable',
+    legacyThrew === '' && hostRoutes(host).length === 59 && legacyReplaced,
+    `threw=${legacyThrew} total=${hostRoutes(host).length} replaced=${legacyReplaced}`);
+  cLegacy.dispose();
+  check('route scope: reclaimed legacy routes get proper cleanup on next dispose',
+    hostRoutes(host).length === 0, `left=${hostRoutes(host).length}`);
+
+  // Partial apply failure: a non-duplicate register error at a mid-list route
+  // must unwind every earlier route registered by that failed apply.
+  const cBad = scopedCtx(host, '/dsh-tts-api/rvc-config');
+  let failMessage = '';
+  try {
+    plugin.apply(cBad);
+  } catch (e) {
+    failMessage = String((e && e.message) || e);
+  }
+  cBad.dispose(); // cordis disposes the failed fiber scope
+  check('route scope: mid-apply register failure unwinds earlier routes',
+    /simulated register failure/.test(failMessage) && hostRoutes(host).length === 0,
+    `msg=${failMessage.slice(0, 60)} left=${hostRoutes(host).length}`);
+}
+
 // Package identity consistency: the loader entry name (cordis.patch.yml)
 // and the browser bundle id (lib/client.js) must both equal package.json's
 // name. A stale name here ships a package that crashes dsh web at boot

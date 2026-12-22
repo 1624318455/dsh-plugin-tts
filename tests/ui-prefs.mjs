@@ -26,7 +26,13 @@ const hostCtx = {
     if (name === 'webServer') return { register(route) { routes.push(route); return () => {}; } };
     return undefined;
   },
-  effect() {}, // skip side effects (no Edge warm / workers needed here)
+  // Like cordis, run effect callbacks immediately (route registration now goes
+  // through ctx.effect so route disposers are bound on the spot); skip the Edge
+  // worker warm-up which is unrelated to this Host contract test.
+  effect(fn, label) {
+    if (typeof label === 'string' && /edge pool/.test(label)) return;
+    fn?.();
+  },
   on() { return () => {}; },
 };
 plugin.apply(hostCtx);
